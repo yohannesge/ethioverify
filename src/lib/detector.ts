@@ -14,7 +14,18 @@ export interface DetectionReport {
   sentences: SentenceResult[];
 }
 
-const SENTENCE_END_REGEX = /[.!?።؟۔।。！？]/gu;
+const SENTENCE_END_CHARS = new Set([
+  ".",
+  "!",
+  "?",
+  "።",
+  "؟",
+  "۔",
+  "।",
+  "。",
+  "！",
+  "？",
+]);
 
 const COMMON_AI_PHRASES = [
   "delve into",
@@ -99,20 +110,50 @@ function tokenizeWords(text: string): string[] {
   return tokens;
 }
 
+function splitSentences(text: string): {
+  allSegments: string[];
+  completedCount: number;
+} {
+  const allSegments: string[] = [];
+  let completedCount = 0;
+  let start = 0;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!SENTENCE_END_CHARS.has(ch)) continue;
+
+    if (ch === ".") {
+      const prev = text[i - 1] ?? "";
+      const next = text[i + 1] ?? "";
+      // Ignore decimal numbers such as 3.5
+      if (/\d/.test(prev) && /\d/.test(next)) continue;
+      // Ignore numbered list markers such as "1. " or "12.\n"
+      const prefix = text.slice(start, i).trim();
+      if (/^\d+$/.test(prefix)) continue;
+    }
+
+    const segment = text.slice(start, i + 1).trim();
+    if (segment.length > 0) {
+      allSegments.push(segment);
+      completedCount++;
+    }
+    start = i + 1;
+  }
+
+  const remainder = text.slice(start).trim();
+  if (remainder.length > 0) {
+    allSegments.push(remainder);
+  }
+
+  return { allSegments, completedCount };
+}
+
 export function analyzeText(input: string): DetectionReport {
   const clean = input.trim();
   const detectedLanguage = detectScriptOrLanguage(clean);
 
-  const completedSegments = clean
-    .split(/(?<=[.!?።؟۔।。！？])/u)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0 && SENTENCE_END_REGEX.test(s));
-  const sentenceCount = completedSegments.length;
-
-  const rawSentences = clean
-    .split(/(?<=[.!?።؟۔।。！？])\s*/u)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+  const { allSegments: rawSentences, completedCount: sentenceCount } =
+    splitSentences(clean);
 
   const words = tokenizeWords(clean);
   const uniqueWords = new Set(words);
