@@ -79,19 +79,14 @@ export default function IntegrityPlatformPage() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || e.key === "Process" || e.key === "Dead") {
+      return;
+    }
     const elapsed = touchTimer();
     if (e.key === "Backspace" || e.key === "Delete") {
       setLog((prev) => ({
         ...prev,
         backspaceCount: prev.backspaceCount + 1,
-        activeMinutes: elapsed,
-      }));
-      return;
-    }
-    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-      setLog((prev) => ({
-        ...prev,
-        typedChars: prev.typedChars + 1,
         activeMinutes: elapsed,
       }));
     }
@@ -108,10 +103,19 @@ export default function IntegrityPlatformPage() {
       activeMinutes: 0.25,
     });
   };
+  const accurateTypedChars = useMemo(
+    () => Math.max(0, Array.from(draft).length - log.pastedChars),
+    [draft, log.pastedChars]
+  );
+  const effectiveLog = useMemo<TypingLog>(
+    () => ({ ...log, typedChars: accurateTypedChars }),
+    [log, accurateTypedChars]
+  );
+
   const detection = useMemo(() => analyzeText(draft), [draft]);
   const session = useMemo(
-    () => evaluateWritingSession(draft, log),
-    [draft, log]
+    () => evaluateWritingSession(draft, effectiveLog),
+    [draft, effectiveLog]
   );
   const similarity = useMemo(
     () => compareAssignments(draft, comparisonText),
@@ -215,7 +219,7 @@ export default function IntegrityPlatformPage() {
                   studentId,
                   detection,
                   session,
-                  log,
+                  log: effectiveLog,
                   similarity,
                   oralQuestions,
                 })
@@ -320,7 +324,10 @@ export default function IntegrityPlatformPage() {
               <textarea
                 id="assignment-draft"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  touchTimer();
+                  setDraft(e.target.value);
+                }}
                 onPaste={handlePaste}
                 onKeyDown={handleKeyDown}
                 rows={12}
@@ -340,7 +347,10 @@ export default function IntegrityPlatformPage() {
                   label={t.sentenceCount}
                   value={String(detection.sentences.length)}
                 />
-                <Row label={t.typedChars} value={String(log.typedChars)} />
+                <Row
+                  label={t.typedChars}
+                  value={String(effectiveLog.typedChars)}
+                />
                 <Row label={t.pastedChars} value={String(log.pastedChars)} />
                 <Row label={t.pasteEvents} value={String(log.pasteEvents)} />
                 <Row label={t.backspaces} value={String(log.backspaceCount)} />
