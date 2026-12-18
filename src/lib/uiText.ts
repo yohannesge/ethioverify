@@ -20,6 +20,8 @@ export interface UiStrings {
   draftPlaceholder: string;
   resetSession: string;
   telemetryTitle: string;
+  wordCount: string;
+  sentenceCount: string;
   typedChars: string;
   pastedChars: string;
   pasteEvents: string;
@@ -62,6 +64,8 @@ export const UI_TEXT: Record<UiLocale, UiStrings> = {
     draftPlaceholder: "Type or paste an assignment draft in any language...",
     resetSession: "Reset Session",
     telemetryTitle: "Live Drafting Telemetry",
+    wordCount: "Words",
+    sentenceCount: "Sentences",
     typedChars: "Typed characters",
     pastedChars: "Pasted characters",
     pasteEvents: "Paste events",
@@ -102,6 +106,8 @@ export const UI_TEXT: Record<UiLocale, UiStrings> = {
     draftPlaceholder: "በማንኛውም ቋንቋ የተጻፈ አሳይመንት እዚህ ይጻፉ ወይም Paste ያድርጉ...",
     resetSession: "አዲስ ጀምር",
     telemetryTitle: "የመጻፍ ሂደት መረጃ",
+    wordCount: "የቃላት ብዛት",
+    sentenceCount: "የዓረፍተ ነገር ብዛት",
     typedChars: "የተጻፉ ፊደላት",
     pastedChars: "Paste የተደረጉ ፊደላት",
     pasteEvents: "የPaste ብዛት",
@@ -142,6 +148,8 @@ export const UI_TEXT: Record<UiLocale, UiStrings> = {
     draftPlaceholder: "Afaan kamiyyuu keessatti barreeffama asitti barreessi ykn Paste godhi...",
     resetSession: "Haaraa Jalqabi",
     telemetryTitle: "Odeeffannoo Adeemsa Barreessuu",
+    wordCount: "Baay'ina jechootaa",
+    sentenceCount: "Baay'ina himootaa",
     typedChars: "Qubeewwan barreeffaman",
     pastedChars: "Qubeewwan Paste ta'an",
     pasteEvents: "Baay'ina Paste",

@@ -118,6 +118,10 @@ export default function IntegrityPlatformPage() {
     [draft, comparisonText]
   );
   const oralQuestions = useMemo(() => buildOralQuestions(draft), [draft]);
+  const liveWordCount = useMemo(
+    () => draft.trim().split(/\s+/).filter(Boolean).length,
+    [draft]
+  );
 
   const saveToHistory = () => {
     if (!draft.trim()) return;
@@ -331,6 +335,11 @@ export default function IntegrityPlatformPage() {
                 {t.telemetryTitle}
               </h2>
               <dl className="mt-4 space-y-3 text-sm">
+                <Row label={t.wordCount} value={String(liveWordCount)} />
+                <Row
+                  label={t.sentenceCount}
+                  value={String(detection.sentences.length)}
+                />
                 <Row label={t.typedChars} value={String(log.typedChars)} />
                 <Row label={t.pastedChars} value={String(log.pastedChars)} />
                 <Row label={t.pasteEvents} value={String(log.pasteEvents)} />
