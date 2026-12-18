@@ -125,11 +125,11 @@ function splitSentences(text: string): {
     if (ch === ".") {
       const prev = text[i - 1] ?? "";
       const next = text[i + 1] ?? "";
-      // Ignore decimal numbers such as 3.5
       if (/\d/.test(prev) && /\d/.test(next)) continue;
-      // Ignore numbered list markers such as "1. " or "12.\n"
-      const prefix = text.slice(start, i).trim();
-      if (/^\d+$/.test(prefix)) continue;
+
+      const lineStart = text.lastIndexOf("\n", i - 1) + 1;
+      const beforeDotOnLine = text.slice(lineStart, i).trim();
+      if (/^\d+$/.test(beforeDotOnLine)) continue;
     }
 
     const segment = text.slice(start, i + 1).trim();
