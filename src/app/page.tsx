@@ -345,7 +345,7 @@ export default function IntegrityPlatformPage() {
                 <Row label={t.wordCount} value={String(liveWordCount)} />
                 <Row
                   label={t.sentenceCount}
-                  value={String(detection.sentences.length)}
+                  value={String(detection.sentenceCount)}
                 />
                 <Row
                   label={t.typedChars}

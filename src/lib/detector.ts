@@ -6,6 +6,7 @@ export interface SentenceResult {
 
 export interface DetectionReport {
   detectedLanguage: string;
+  sentenceCount: number;
   overallAiScore: number;
   burstiness: number;
   lexicalDiversity: number;
@@ -13,8 +14,9 @@ export interface DetectionReport {
   sentences: SentenceResult[];
 }
 
+const SENTENCE_END_REGEX = /[.!?።؟۔।。！？]/gu;
+
 const COMMON_AI_PHRASES = [
-  // English
   "delve into",
   "in today's fast-paced world",
   "it is important to note",
@@ -24,7 +26,6 @@ const COMMON_AI_PHRASES = [
   "tapestry",
   "testament to",
   "crucial role",
-  // Amharic & Tigrinya (Ethiopic script)
   "በዛሬው ፈጣን ዓለም",
   "ማስተዋል አስፈላጊ ነው",
   "በማጠቃለያ",
@@ -43,35 +44,28 @@ const COMMON_AI_PHRASES = [
   "ኣብዚ ሕጂ እዋን",
   "ኣገዳሲ እዩ",
   "ብሓፈሻ",
-  // Afaan Oromoo
   "addunyaa saffisaa har'aa keessatti",
   "xiyyeeffannoo kennuun barbaachisaa dha",
   "xumura irratti",
   "dabalataanis",
-  // French
   "dans le monde d'aujourd'hui",
   "il est important de noter",
   "en conclusion",
   "de plus",
-  // Spanish
   "en el mundo actual",
   "es importante señalar",
   "en conclusión",
   "además",
-  // German
   "in der heutigen schnelllebigen welt",
   "es ist wichtig zu beachten",
   "zusammenfassend",
-  // Portuguese
   "no mundo acelerado de hoje",
   "é importante notar",
   "em conclusão",
-  // Arabic
   "في عالم اليوم سريع الخطى",
   "من المهم أن نلاحظ",
   "في الختام",
   "علاوة على ذلك",
-  // Chinese
   "在当今快节奏的世界中",
   "值得注意的是",
   "总而言之",
@@ -94,7 +88,6 @@ function tokenizeWords(text: string): string[] {
   const spaced = text.toLowerCase().match(/[\p{L}\p{M}\p{N}']+/gu) ?? [];
   const tokens: string[] = [];
   for (const token of spaced) {
-    // Split CJK runs into overlapping bigrams so Chinese/Japanese diversity works too
     if (/[\u4E00-\u9FFF\u3040-\u30FF]/.test(token) && token.length > 2) {
       for (let i = 0; i < token.length - 1; i++) {
         tokens.push(token.slice(i, i + 2));
@@ -110,8 +103,14 @@ export function analyzeText(input: string): DetectionReport {
   const clean = input.trim();
   const detectedLanguage = detectScriptOrLanguage(clean);
 
+  const completedSegments = clean
+    .split(/(?<=[.!?።؟۔।。！？])/u)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && SENTENCE_END_REGEX.test(s));
+  const sentenceCount = completedSegments.length;
+
   const rawSentences = clean
-    .split(/(?<=[.!?።።؟۔।。！？])\s*/u)
+    .split(/(?<=[.!?።؟۔।。！？])\s*/u)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
@@ -164,6 +163,7 @@ export function analyzeText(input: string): DetectionReport {
 
   return {
     detectedLanguage,
+    sentenceCount,
     overallAiScore,
     burstiness,
     lexicalDiversity,
