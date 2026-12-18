@@ -31,6 +31,7 @@ export function downloadIntegrityCsv(params: {
   const rows: Array<[string, string | number]> = [
     ["Student Name", cleanName],
     ["Student ID", cleanId],
+    ["Detected Language", detection.detectedLanguage],
     ["Generated At", new Date().toISOString()],
     ["Session Risk", session.riskLevel],
     ["Estimated AI Pattern (%)", detection.overallAiScore],
