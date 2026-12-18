@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AccountBar, type AuthUser } from "@/components/AccountBar";
 import { analyzeText } from "@/lib/detector";
 import { downloadIntegrityCsv } from "@/lib/exportReport";
 import {
@@ -39,6 +40,7 @@ function buildOralQuestions(text: string): string[] {
 }
 
 export default function IntegrityPlatformPage() {
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [locale, setLocale] = useState<UiLocale>("en");
   const [activeTab, setActiveTab] = useState<TabKey>("studio");
   const [studentName, setStudentName] = useState("");
@@ -56,10 +58,34 @@ export default function IntegrityPlatformPage() {
   const startedAtRef = useRef<number | null>(null);
   const t = UI_TEXT[locale];
 
-  useEffect(() => {
-    setHistory(loadSubmissions());
-  }, []);
+  const loadBackendOrLocalHistory = async (activeUser: AuthUser | null) => {
+    if (!activeUser) {
+      setHistory(loadSubmissions());
+      return;
+    }
+    const res = await fetch("/api/submissions");
+    if (res.ok) {
+      const data = (await res.json()) as { submissions?: SavedSubmission[] };
+      setHistory(data.submissions ?? []);
+    }
+  };
 
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data: { user?: AuthUser | null }) => {
+        const current = data.user ?? null;
+        setUser(current);
+        if (current?.role === "student") {
+          setStudentName(current.fullName);
+          if (current.studentId) setStudentId(current.studentId);
+        }
+        return loadBackendOrLocalHistory(current);
+      })
+      .catch(() => {
+        setHistory(loadSubmissions());
+      });
+  }, []);
   const touchTimer = () => {
     if (startedAtRef.current === null) {
       startedAtRef.current = Date.now();
@@ -103,6 +129,7 @@ export default function IntegrityPlatformPage() {
       activeMinutes: 0.25,
     });
   };
+
   const accurateTypedChars = useMemo(
     () => Math.max(0, Array.from(draft).length - log.pastedChars),
     [draft, log.pastedChars]
@@ -126,9 +153,31 @@ export default function IntegrityPlatformPage() {
     () => draft.trim().split(/\s+/).filter(Boolean).length,
     [draft]
   );
-
-  const saveToHistory = () => {
+  const saveToHistory = async () => {
     if (!draft.trim()) return;
+    if (user) {
+      const res = await fetch("/api/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentName: studentName.trim() || user.fullName,
+          studentId: studentId.trim() || user.studentId || "N/A",
+          draft,
+          aiScore: detection.overallAiScore,
+          pasteRatio: session.pasteRatioPercent,
+          similarity,
+          riskLevel: session.riskLevel,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { submission?: SavedSubmission };
+        if (data.submission) {
+          setHistory((prev) => [data.submission!, ...prev]);
+        }
+      }
+      return;
+    }
+
     const entry: SavedSubmission = {
       id: `${Date.now()}`,
       studentName: studentName.trim() || "Unnamed Student",
@@ -145,7 +194,14 @@ export default function IntegrityPlatformPage() {
     persistSubmissions(next);
   };
 
-  const deleteHistoryItem = (id: string) => {
+  const deleteHistoryItem = async (id: string) => {
+    if (user) {
+      const res = await fetch(`/api/submissions/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setHistory((prev) => prev.filter((item) => item.id !== id));
+      }
+      return;
+    }
     const next = history.filter((item) => item.id !== id);
     setHistory(next);
     persistSubmissions(next);
@@ -161,29 +217,41 @@ export default function IntegrityPlatformPage() {
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-6xl px-6 py-10">
-        <div className="mb-4 flex justify-end gap-2 print:hidden">
-          {(
-            [
-              ["en", "English"],
-              ["am", "አማርኛ"],
-              ["om", "Afaan Oromoo"],
-            ] as const
-          ).map(([code, label]) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => setLocale(code)}
-              className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${
-                locale === code
-                  ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
-                  : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <AccountBar
+            user={user}
+            onAuthChange={(next) => {
+              setUser(next);
+              if (next?.role === "student") {
+                setStudentName(next.fullName);
+                if (next.studentId) setStudentId(next.studentId);
+              }
+              void loadBackendOrLocalHistory(next);
+            }}
+          />
+          <div className="flex gap-2">
+            {(
+              [
+                ["en", "English"],
+                ["am", "አማርኛ"],
+                ["om", "Afaan Oromoo"],
+              ] as const
+            ).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLocale(code)}
+                className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${
+                  locale === code
+                    ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                    : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-
         <header className="mb-8 flex flex-col gap-4 rounded-2xl border border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-cyan-950/60 p-6 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-cyan-400">
@@ -205,7 +273,7 @@ export default function IntegrityPlatformPage() {
             </span>
             <button
               type="button"
-              onClick={saveToHistory}
+              onClick={() => void saveToHistory()}
               disabled={!draft.trim()}
               className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40"
             >
@@ -237,6 +305,7 @@ export default function IntegrityPlatformPage() {
             </button>
           </div>
         </header>
+
         <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
             label={t.aiMetric}
@@ -494,7 +563,7 @@ export default function IntegrityPlatformPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteHistoryItem(item.id)}
+                      onClick={() => void deleteHistoryItem(item.id)}
                       className="rounded-lg border border-rose-500/40 px-3 py-1 text-xs text-rose-200 hover:bg-rose-500/20"
                     >
                       {t.deleteBtn}
