@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { Pool } from "pg";
 
 export type UserRole = "teacher" | "student";
 
@@ -41,6 +42,60 @@ const SESSION_SECRET =
   process.env.SESSION_SECRET || "ethioverify-dev-secret-change-in-prod";
 export const SESSION_COOKIE_NAME = "ethioverify_session";
 
+const DATABASE_URL = process.env.DATABASE_URL?.trim() || "";
+const globalForPg = globalThis as unknown as {
+  ethioverifyPool?: Pool;
+  ethioverifySchemaReady?: Promise<void>;
+};
+
+function getPool(): Pool | null {
+  if (!DATABASE_URL) return null;
+  if (!globalForPg.ethioverifyPool) {
+    const isLocal =
+      DATABASE_URL.includes("localhost") || DATABASE_URL.includes("127.0.0.1");
+    globalForPg.ethioverifyPool = new Pool({
+      connectionString: DATABASE_URL,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+    });
+  }
+  return globalForPg.ethioverifyPool;
+}
+
+async function ensurePgSchema(pool: Pool): Promise<void> {
+  if (!globalForPg.ethioverifySchemaReady) {
+    globalForPg.ethioverifySchemaReady = (async () => {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS ethioverify_users (
+          id TEXT PRIMARY KEY,
+          full_name TEXT NOT NULL,
+          email TEXT UNIQUE NOT NULL,
+          role TEXT NOT NULL,
+          student_id TEXT,
+          salt TEXT NOT NULL,
+          password_hash TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS ethioverify_submissions (
+          id TEXT PRIMARY KEY,
+          owner_user_id TEXT,
+          student_name TEXT NOT NULL,
+          student_id TEXT NOT NULL,
+          saved_at TEXT NOT NULL,
+          draft TEXT NOT NULL,
+          ai_score INTEGER NOT NULL DEFAULT 0,
+          paste_ratio INTEGER NOT NULL DEFAULT 0,
+          similarity INTEGER NOT NULL DEFAULT 0,
+          risk_level TEXT NOT NULL DEFAULT 'Low',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+    })();
+  }
+  await globalForPg.ethioverifySchemaReady;
+}
+
 function readDb(): DatabaseShape {
   try {
     if (!fs.existsSync(DB_FILE)) {
@@ -68,13 +123,19 @@ function hashPassword(password: string, salt: string): string {
   return crypto.scryptSync(password, salt, 64).toString("hex");
 }
 
-function toPublicUser(user: StoredUser): PublicUser {
+function toPublicUser(user: {
+  id: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  studentId?: string | null;
+}): PublicUser {
   return {
     id: user.id,
     fullName: user.fullName,
     email: user.email,
     role: user.role,
-    studentId: user.studentId,
+    studentId: user.studentId ?? undefined,
   };
 }
 
@@ -88,8 +149,9 @@ export function createSessionToken(userId: string): string {
     .digest("base64url");
   return `${payload}.${sig}`;
 }
-
-export function getUserFromToken(token?: string): PublicUser | null {
+export async function getUserFromToken(
+  token?: string
+): Promise<PublicUser | null> {
   if (!token || !token.includes(".")) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
@@ -113,6 +175,26 @@ export function getUserFromToken(token?: string): PublicUser | null {
       Buffer.from(payload, "base64url").toString("utf8")
     ) as { uid?: string };
     if (!decoded.uid) return null;
+
+    const pool = getPool();
+    if (pool) {
+      await ensurePgSchema(pool);
+      const res = await pool.query(
+        `SELECT id, full_name, email, role, student_id
+         FROM ethioverify_users WHERE id = $1 LIMIT 1`,
+        [decoded.uid]
+      );
+      const row = res.rows[0];
+      if (!row) return null;
+      return toPublicUser({
+        id: row.id,
+        fullName: row.full_name,
+        email: row.email,
+        role: row.role === "student" ? "student" : "teacher",
+        studentId: row.student_id,
+      });
+    }
+
     const db = readDb();
     const found = db.users.find((u) => u.id === decoded.uid);
     return found ? toPublicUser(found) : null;
@@ -121,13 +203,13 @@ export function getUserFromToken(token?: string): PublicUser | null {
   }
 }
 
-export function registerBackendUser(params: {
+export async function registerBackendUser(params: {
   fullName: string;
   email: string;
   password: string;
   role: UserRole;
   studentId?: string;
-}): { user?: PublicUser; error?: string } {
+}): Promise<{ user?: PublicUser; error?: string }> {
   const fullName = params.fullName.trim();
   const email = params.email.trim().toLowerCase();
   const password = params.password;
@@ -139,39 +221,99 @@ export function registerBackendUser(params: {
     };
   }
 
+  const salt = crypto.randomBytes(16).toString("hex");
+  const passwordHash = hashPassword(password, salt);
+  const id = crypto.randomUUID();
+  const studentId =
+    role === "student" ? params.studentId?.trim() || "N/A" : undefined;
+
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    const exists = await pool.query(
+      `SELECT 1 FROM ethioverify_users WHERE email = $1 LIMIT 1`,
+      [email]
+    );
+    if (exists.rowCount && exists.rowCount > 0) {
+      return { error: "An account with this email already exists." };
+    }
+    await pool.query(
+      `INSERT INTO ethioverify_users (id, full_name, email, role, student_id, salt, password_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, fullName, email, role, studentId ?? null, salt, passwordHash]
+    );
+    return { user: toPublicUser({ id, fullName, email, role, studentId }) };
+  }
+
   const db = readDb();
   if (db.users.some((u) => u.email === email)) {
     return { error: "An account with this email already exists." };
   }
 
-  const salt = crypto.randomBytes(16).toString("hex");
   const created: StoredUser = {
-    id: crypto.randomUUID(),
+    id,
     fullName,
     email,
     role,
-    studentId: role === "student" ? params.studentId?.trim() || "N/A" : undefined,
+    studentId,
     salt,
-    passwordHash: hashPassword(password, salt),
+    passwordHash,
   };
-
   db.users.unshift(created);
   writeDb(db);
   return { user: toPublicUser(created) };
 }
 
-export function verifyBackendUser(params: {
+export async function verifyBackendUser(params: {
   email: string;
   password: string;
-}): { user?: PublicUser; error?: string } {
+}): Promise<{ user?: PublicUser; error?: string }> {
   const email = params.email.trim().toLowerCase();
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      `SELECT id, full_name, email, role, student_id, salt, password_hash
+       FROM ethioverify_users WHERE email = $1 LIMIT 1`,
+      [email]
+    );
+    const found = res.rows[0];
+    if (!found) {
+      return { error: "Invalid email or password." };
+    }
+    const computed = Buffer.from(
+      hashPassword(params.password, found.salt),
+      "hex"
+    );
+    const stored = Buffer.from(found.password_hash, "hex");
+    if (
+      computed.length !== stored.length ||
+      !crypto.timingSafeEqual(computed, stored)
+    ) {
+      return { error: "Invalid email or password." };
+    }
+    return {
+      user: toPublicUser({
+        id: found.id,
+        fullName: found.full_name,
+        email: found.email,
+        role: found.role === "student" ? "student" : "teacher",
+        studentId: found.student_id,
+      }),
+    };
+  }
+
   const db = readDb();
   const found = db.users.find((u) => u.email === email);
   if (!found) {
     return { error: "Invalid email or password." };
   }
 
-  const computed = Buffer.from(hashPassword(params.password, found.salt), "hex");
+  const computed = Buffer.from(
+    hashPassword(params.password, found.salt),
+    "hex"
+  );
   const stored = Buffer.from(found.passwordHash, "hex");
   if (
     computed.length !== stored.length ||
@@ -183,7 +325,40 @@ export function verifyBackendUser(params: {
   return { user: toPublicUser(found) };
 }
 
-export function listBackendSubmissions(user: PublicUser): StoredSubmission[] {
+export async function listBackendSubmissions(
+  user: PublicUser
+): Promise<StoredSubmission[]> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res =
+      user.role === "teacher"
+        ? await pool.query(
+            `SELECT id, owner_user_id, student_name, student_id, saved_at, draft, ai_score, paste_ratio, similarity, risk_level
+             FROM ethioverify_submissions ORDER BY created_at DESC LIMIT 200`
+          )
+        : await pool.query(
+            `SELECT id, owner_user_id, student_name, student_id, saved_at, draft, ai_score, paste_ratio, similarity, risk_level
+             FROM ethioverify_submissions WHERE owner_user_id = $1 ORDER BY created_at DESC LIMIT 200`,
+            [user.id]
+          );
+    return res.rows.map((r) => ({
+      id: r.id,
+      ownerUserId: r.owner_user_id,
+      studentName: r.student_name,
+      studentId: r.student_id,
+      savedAt: r.saved_at,
+      draft: r.draft,
+      aiScore: Number(r.ai_score),
+      pasteRatio: Number(r.paste_ratio),
+      similarity: Number(r.similarity),
+      riskLevel:
+        r.risk_level === "High" || r.risk_level === "Medium"
+          ? r.risk_level
+          : "Low",
+    }));
+  }
+
   const db = readDb();
   if (user.role === "teacher") {
     return db.submissions;
@@ -191,11 +366,10 @@ export function listBackendSubmissions(user: PublicUser): StoredSubmission[] {
   return db.submissions.filter((item) => item.ownerUserId === user.id);
 }
 
-export function addBackendSubmission(
+export async function addBackendSubmission(
   user: PublicUser,
   input: Omit<StoredSubmission, "id" | "ownerUserId" | "savedAt">
-): StoredSubmission {
-  const db = readDb();
+): Promise<StoredSubmission> {
   const created: StoredSubmission = {
     id: crypto.randomUUID(),
     ownerUserId: user.id,
@@ -208,15 +382,56 @@ export function addBackendSubmission(
     similarity: input.similarity,
     riskLevel: input.riskLevel,
   };
+
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    await pool.query(
+      `INSERT INTO ethioverify_submissions
+       (id, owner_user_id, student_name, student_id, saved_at, draft, ai_score, paste_ratio, similarity, risk_level)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        created.id,
+        created.ownerUserId,
+        created.studentName,
+        created.studentId,
+        created.savedAt,
+        created.draft,
+        created.aiScore,
+        created.pasteRatio,
+        created.similarity,
+        created.riskLevel,
+      ]
+    );
+    return created;
+  }
+
+  const db = readDb();
   db.submissions = [created, ...db.submissions].slice(0, 200);
   writeDb(db);
   return created;
 }
 
-export function removeBackendSubmission(
+export async function removeBackendSubmission(
   user: PublicUser,
   id: string
-): boolean {
+): Promise<boolean> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res =
+      user.role === "teacher"
+        ? await pool.query(
+            `DELETE FROM ethioverify_submissions WHERE id = $1`,
+            [id]
+          )
+        : await pool.query(
+            `DELETE FROM ethioverify_submissions WHERE id = $1 AND owner_user_id = $2`,
+            [id, user.id]
+          );
+    return Boolean(res.rowCount && res.rowCount > 0);
+  }
+
   const db = readDb();
   const target = db.submissions.find((s) => s.id === id);
   if (!target) return false;

@@ -9,16 +9,17 @@ import {
 
 export async function GET() {
   const cookieStore = await cookies();
-  const user = getUserFromToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const user = await getUserFromToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!user) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   }
-  return NextResponse.json({ submissions: listBackendSubmissions(user) });
+  const submissions = await listBackendSubmissions(user);
+  return NextResponse.json({ submissions });
 }
 
 export async function POST(request: Request) {
   const cookieStore = await cookies();
-  const user = getUserFromToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  const user = await getUserFromToken(cookieStore.get(SESSION_COOKIE_NAME)?.value);
   if (!user) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   }
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   if (!body.draft || !body.draft.trim()) {
     return NextResponse.json({ error: "Draft is empty." }, { status: 400 });
   }
-  const saved = addBackendSubmission(user, {
+  const saved = await addBackendSubmission(user, {
     studentName: body.studentName ?? user.fullName,
     studentId: body.studentId ?? user.studentId ?? "N/A",
     draft: body.draft,

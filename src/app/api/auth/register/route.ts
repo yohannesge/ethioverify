@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     role?: UserRole;
     studentId?: string;
   };
-  const result = registerBackendUser({
+  const result = await registerBackendUser({
     fullName: body.fullName ?? "",
     email: body.email ?? "",
     password: body.password ?? "",

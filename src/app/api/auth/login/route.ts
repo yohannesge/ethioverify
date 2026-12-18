@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     email?: string;
     password?: string;
   };
-  const result = verifyBackendUser({
+  const result = await verifyBackendUser({
     email: body.email ?? "",
     password: body.password ?? "",
   });
