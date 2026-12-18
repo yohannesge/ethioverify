@@ -27,6 +27,12 @@ export function downloadIntegrityCsv(params: {
 
   const cleanName = studentName.trim() || "Unnamed Student";
   const cleanId = studentId.trim() || "N/A";
+  const wordCount = detection.sentences
+    .map((s) => s.text)
+    .join(" ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
 
   const rows: Array<[string, string | number]> = [
     ["Student Name", cleanName],
@@ -34,6 +40,8 @@ export function downloadIntegrityCsv(params: {
     ["Detected Language", detection.detectedLanguage],
     ["Generated At", new Date().toISOString()],
     ["Session Risk", session.riskLevel],
+    ["Words", wordCount],
+    ["Sentences", detection.sentenceCount],
     ["Estimated AI Pattern (%)", detection.overallAiScore],
     ["Pasted Content Ratio (%)", session.pasteRatioPercent],
     ["Sentence Burstiness (%)", detection.burstiness],
