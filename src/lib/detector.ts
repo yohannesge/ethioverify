@@ -5,6 +5,7 @@ export interface SentenceResult {
 }
 
 export interface DetectionReport {
+  detectedLanguage: string;
   overallAiScore: number;
   burstiness: number;
   lexicalDiversity: number;
@@ -13,6 +14,7 @@ export interface DetectionReport {
 }
 
 const COMMON_AI_PHRASES = [
+  // English
   "delve into",
   "in today's fast-paced world",
   "it is important to note",
@@ -22,26 +24,103 @@ const COMMON_AI_PHRASES = [
   "tapestry",
   "testament to",
   "crucial role",
+  // Amharic & Tigrinya (Ethiopic script)
   "በዛሬው ፈጣን ዓለም",
   "ማስተዋል አስፈላጊ ነው",
   "በማጠቃለያ",
   "ከዚህም በላይ",
   "ወሳኝ ሚና ይጫወታል",
+  "በአጠቃላይ ሲታይ",
+  "ይህንንም ተከትሎ",
+  "በተጨማሪም",
+  "ልዩ ትኩረት ሊሰጠው ይገባል",
+  "ከፍተኛ አስተዋጽኦ ያበረክታል",
+  "በዘመናዊው ዓለም",
+  "ይህም የሚያሳየው",
+  "በሌላ በኩል ደግሞ",
+  "በጥልቀት ስንመለከተው",
+  "የማይተካ ሚና",
+  "ኣብዚ ሕጂ እዋን",
+  "ኣገዳሲ እዩ",
+  "ብሓፈሻ",
+  // Afaan Oromoo
+  "addunyaa saffisaa har'aa keessatti",
+  "xiyyeeffannoo kennuun barbaachisaa dha",
+  "xumura irratti",
+  "dabalataanis",
+  // French
+  "dans le monde d'aujourd'hui",
+  "il est important de noter",
+  "en conclusion",
+  "de plus",
+  // Spanish
+  "en el mundo actual",
+  "es importante señalar",
+  "en conclusión",
+  "además",
+  // German
+  "in der heutigen schnelllebigen welt",
+  "es ist wichtig zu beachten",
+  "zusammenfassend",
+  // Portuguese
+  "no mundo acelerado de hoje",
+  "é importante notar",
+  "em conclusão",
+  // Arabic
+  "في عالم اليوم سريع الخطى",
+  "من المهم أن نلاحظ",
+  "في الختام",
+  "علاوة على ذلك",
+  // Chinese
+  "在当今快节奏的世界中",
+  "值得注意的是",
+  "总而言之",
 ];
+
+function detectScriptOrLanguage(text: string): string {
+  if (!text) return "Auto-detect (All Languages)";
+  if (/[\u1200-\u137F]/.test(text)) return "Ethiopic (Amharic / Tigrinya)";
+  if (/[\u0600-\u06FF]/.test(text)) return "Arabic / Perso-Arabic script";
+  if (/[\u0400-\u04FF]/.test(text)) return "Cyrillic script";
+  if (/[\u4E00-\u9FFF]/.test(text)) return "Chinese (CJK script)";
+  if (/[\u3040-\u30FF]/.test(text)) return "Japanese script";
+  if (/[\uAC00-\uD7AF]/.test(text)) return "Korean (Hangul script)";
+  if (/[\u0900-\u097F]/.test(text)) return "Devanagari script";
+  if (/[\u0590-\u05FF]/.test(text)) return "Hebrew script";
+  return "Latin / Multilingual (Auto)";
+}
+
+function tokenizeWords(text: string): string[] {
+  const spaced = text.toLowerCase().match(/[\p{L}\p{M}\p{N}']+/gu) ?? [];
+  const tokens: string[] = [];
+  for (const token of spaced) {
+    // Split CJK runs into overlapping bigrams so Chinese/Japanese diversity works too
+    if (/[\u4E00-\u9FFF\u3040-\u30FF]/.test(token) && token.length > 2) {
+      for (let i = 0; i < token.length - 1; i++) {
+        tokens.push(token.slice(i, i + 2));
+      }
+    } else {
+      tokens.push(token);
+    }
+  }
+  return tokens;
+}
 
 export function analyzeText(input: string): DetectionReport {
   const clean = input.trim();
+  const detectedLanguage = detectScriptOrLanguage(clean);
+
   const rawSentences = clean
-    .split(/(?<=[.!?።])\s+/)
+    .split(/(?<=[.!?።።؟۔।。！？])\s*/u)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
-  const words = clean.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+  const words = tokenizeWords(clean);
   const uniqueWords = new Set(words);
   const lexicalDiversity =
     words.length > 0 ? Math.round((uniqueWords.size / words.length) * 100) : 0;
 
-  const lengths = rawSentences.map((s) => s.split(/\s+/).length);
+  const lengths = rawSentences.map((s) => Math.max(1, tokenizeWords(s).length));
   const mean =
     lengths.length > 0
       ? lengths.reduce((sum, n) => sum + n, 0) / lengths.length
@@ -59,7 +138,7 @@ export function analyzeText(input: string): DetectionReport {
 
   const sentences: SentenceResult[] = rawSentences.map((text) => {
     const sLower = text.toLowerCase();
-    const wordCount = text.split(/\s+/).length;
+    const wordCount = tokenizeWords(text).length;
     let score = 40;
 
     if (wordCount >= 16 && wordCount <= 26) score += 18;
@@ -84,6 +163,7 @@ export function analyzeText(input: string): DetectionReport {
       : 0;
 
   return {
+    detectedLanguage,
     overallAiScore,
     burstiness,
     lexicalDiversity,

@@ -18,9 +18,9 @@ type TabKey = "studio" | "report" | "compare";
 
 function buildOralQuestions(text: string): string[] {
   const sentences = text
-    .split(/(?<=[.!?።])\s+/)
+    .split(/(?<=[.!?።؟۔।。！？])\s*/u)
     .map((s) => s.trim())
-    .filter((s) => s.split(/\s+/).length >= 6);
+    .filter((s) => s.length >= 20);
 
   if (sentences.length === 0) {
     return [
@@ -277,7 +277,7 @@ export default function IntegrityPlatformPage() {
                   htmlFor="assignment-draft"
                   className="text-sm font-semibold text-slate-200"
                 >
-                  Assignment Draft (English or Amharic)
+                  Assignment Draft (All Languages — {detection.detectedLanguage})
                 </label>
                 <button
                   type="button"
@@ -294,7 +294,8 @@ export default function IntegrityPlatformPage() {
                 onPaste={handlePaste}
                 onKeyDown={handleKeyDown}
                 rows={12}
-                placeholder="Type or paste an assignment draft here to inspect drafting behavior and sentence patterns..."
+                dir="auto"
+                placeholder="Type or paste an assignment draft in any language..."
                 className="w-full rounded-xl border border-slate-800 bg-slate-950 p-4 text-sm leading-relaxed text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
               />
             </div>
@@ -339,7 +340,7 @@ export default function IntegrityPlatformPage() {
         {activeTab === "report" && (
           <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
             <h2 className="text-lg font-semibold text-white">
-              Sentence-by-Sentence Breakdown
+              Sentence-by-Sentence Breakdown ({detection.detectedLanguage})
             </h2>
             {detection.flaggedPhrases.length > 0 && (
               <p className="mt-2 text-sm text-amber-300">
@@ -370,7 +371,7 @@ export default function IntegrityPlatformPage() {
                         <span>{item.label}</span>
                         <span>{item.aiScore}% pattern score</span>
                       </div>
-                      <p className="mt-1.5 text-sm text-slate-100">
+                      <p dir="auto" className="mt-1.5 text-sm text-slate-100">
                         {item.text}
                       </p>
                     </div>
@@ -396,7 +397,8 @@ export default function IntegrityPlatformPage() {
                 value={comparisonText}
                 onChange={(e) => setComparisonText(e.target.value)}
                 rows={8}
-                placeholder="Paste a second student submission or reference passage to compare 4-word sequences..."
+                dir="auto"
+                placeholder="Paste a second student submission or reference passage in any language..."
                 className="mt-4 w-full rounded-xl border border-slate-800 bg-slate-950 p-4 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
               />
             </div>
@@ -413,6 +415,7 @@ export default function IntegrityPlatformPage() {
                 {oralQuestions.map((question) => (
                   <li
                     key={question}
+                    dir="auto"
                     className="rounded-xl border border-slate-800 bg-slate-950 p-4"
                   >
                     {question}
