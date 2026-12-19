@@ -35,39 +35,65 @@ export function AccountBar({
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
   if (user) {
     const isPro = user.plan === "pro";
+
+    const openBillingBox = async () => {
+      const nextOpen = !billingOpen;
+      setBillingOpen(nextOpen);
+      setError("");
+      if (nextOpen) {
+        const res = await fetch("/api/billing").catch(() => null);
+        if (res && res.ok) {
+          const info = (await res.json()) as {
+            priceEtb: number;
+            accountHolder: string;
+            telebirrNumber: string;
+            cbeAccount: string;
+          };
+          setStatusMsg(
+            `Price: ${info.priceEtb} ETB/month | Name: ${info.accountHolder} | Telebirr: ${info.telebirrNumber} | CBE: ${info.cbeAccount}`
+          );
+        }
+      }
+    };
 
     const handleUpgrade = async (e: React.FormEvent) => {
       e.preventDefault();
       setError("");
-      setStatusMsg("");
       setBusy(true);
       try {
+        const methodInput = (
+          e.currentTarget.querySelector(
+            'select[name="method"]'
+          ) as HTMLSelectElement | null
+        )?.value;
+        const senderInput = (
+          e.currentTarget.querySelector(
+            'input[name="senderAccount"]'
+          ) as HTMLInputElement | null
+        )?.value;
+
         const res = await fetch("/api/billing", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ paymentRef }),
+          body: JSON.stringify({
+            method: methodInput === "cbe" ? "cbe" : "telebirr",
+            senderAccount: senderInput ?? "",
+            paymentRef,
+          }),
         });
         const data = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          plan?: "pro";
-          checkoutUrl?: string;
+          message?: string;
           error?: string;
         };
         if (!res.ok) {
-          setError(data.error || "Billing request failed.");
+          setError(data.error || "Could not submit payment.");
           return;
         }
-        if (data.checkoutUrl) {
-          window.location.href = data.checkoutUrl;
-          return;
-        }
-        if (data.plan === "pro") {
-          onAuthChange({ ...user, plan: "pro" });
-          setBillingOpen(false);
-          setPaymentRef("");
-        }
+        setStatusMsg(data.message || "Payment submitted for verification.");
+        setPaymentRef("");
       } catch {
         setError("Network error. Please try again.");
       } finally {
@@ -93,13 +119,10 @@ export function AccountBar({
         {!isPro && (
           <button
             type="button"
-            onClick={() => {
-              setBillingOpen((v) => !v);
-              setError("");
-            }}
-            className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-200 hover:bg-amber-500/25"
+            onClick={() => void openBillingBox()}
+            className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-200 hover:bg-amber-500/25"
           >
-            Upgrade Pro
+            Upgrade to Pro
           </button>
         )}
         <button
@@ -116,14 +139,32 @@ export function AccountBar({
         {billingOpen && !isPro && (
           <form
             onSubmit={handleUpgrade}
-            className="absolute left-0 top-9 z-30 w-72 space-y-2 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-xl"
+            className="absolute left-0 top-9 z-30 w-80 space-y-2 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-xl"
           >
-            <p className="font-semibold text-white">Activate Pro Plan</p>
+            <p className="font-semibold text-white">Upgrade to Pro</p>
+            {statusMsg && (
+              <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] leading-relaxed text-amber-200">
+                {statusMsg}
+              </p>
+            )}
+            <select
+              name="method"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100"
+            >
+              <option value="telebirr">Telebirr</option>
+              <option value="cbe">CBE (Commercial Bank of Ethiopia)</option>
+            </select>
+            <input
+              name="senderAccount"
+              type="text"
+              placeholder="Your phone / bank account number"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100"
+            />
             <input
               type="text"
               value={paymentRef}
               onChange={(e) => setPaymentRef(e.target.value)}
-              placeholder="Telebirr / Bank receipt ID"
+              placeholder="Transaction reference ID"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100"
             />
             {error && <p className="text-xs text-rose-300">{error}</p>}
@@ -132,7 +173,7 @@ export function AccountBar({
               disabled={busy}
               className="w-full rounded-lg bg-amber-400 py-1.5 font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
             >
-              {busy ? "Please wait..." : "Activate Pro"}
+              {busy ? "Submitting..." : "Submit Payment Proof"}
             </button>
           </form>
         )}
