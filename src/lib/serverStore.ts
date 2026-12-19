@@ -467,7 +467,7 @@ export async function createPasswordResetToken(
     return { error: "Enter a valid email address." };
   }
 
-  const token = crypto.randomBytes(16).toString("hex");
+  const token = crypto.randomInt(100000, 1000000).toString();
   const expiresAt = Date.now() + 1000 * 60 * 30;
   const pool = getPool();
 
