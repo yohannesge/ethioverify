@@ -229,7 +229,7 @@ export async function registerBackendUser(params: {
     };
   }
 
-  const salt = crypto.randomBytes(16).toString("hex");
+  const salt = crypto.randomInt(100000, 1000000).toString();
   const passwordHash = hashPassword(password, salt);
   const id = crypto.randomUUID();
   const studentId =
