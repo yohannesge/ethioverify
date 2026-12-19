@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const emailRes = await fetch("https://resend.com", {
+    const emailRes = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${resendKey}`,
