@@ -1,4 +1,5 @@
 "use client";
+import { DocumentTools } from "@/components/DocumentTools";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AccountBar, type AuthUser } from "@/components/AccountBar";
@@ -404,6 +405,7 @@ export default function IntegrityPlatformPage() {
                 placeholder={t.draftPlaceholder}
                 className="w-full rounded-xl border border-slate-800 bg-slate-950 p-4 text-sm leading-relaxed text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
               />
+<DocumentTools draft={draft} onLoadText={setDraft} />
             </div>
 
             <aside className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
