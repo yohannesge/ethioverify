@@ -35,7 +35,6 @@ export function AccountBar({
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
   if (user) {
     const isPro = user.plan === "pro";
 
@@ -153,30 +152,41 @@ export function AccountBar({
           body: JSON.stringify({ email }),
         });
         const data = (await res.json().catch(() => ({}))) as {
-          resetCode?: string;
+          message?: string;
           error?: string;
         };
-        if (!res.ok || !data.resetCode) {
-          setError(data.error || "Could not create reset code.");
+        if (!res.ok) {
+          setError(data.error || "Could not send reset code.");
           return;
         }
-        setResetToken(data.resetCode);
-        setStatusMsg(`Reset code: ${data.resetCode}`);
+        setResetToken("");
+        setPassword("");
+        setStatusMsg(
+          data.message || "Check your email inbox for the reset code."
+        );
         setMode("reset");
         return;
       }
 
       if (mode === "reset") {
+        if (!resetToken.trim()) {
+          setError("Enter the reset code sent to your email.");
+          return;
+        }
         const res = await fetch("/api/auth/reset", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: resetToken, newPassword: password }),
+          body: JSON.stringify({
+            token: resetToken.trim(),
+            newPassword: password,
+          }),
         });
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {
-          setError(data.error || "Could not reset password.");
+          setError(data.error || "Reset code is invalid or expired.");
           return;
         }
+        setResetToken("");
         setPassword("");
         setStatusMsg("Password updated. Please sign in.");
         setMode("login");
@@ -211,7 +221,6 @@ export function AccountBar({
       setBusy(false);
     }
   };
-
   return (
     <div className="relative print:hidden">
       <button
@@ -304,7 +313,7 @@ export function AccountBar({
               type="text"
               value={resetToken}
               onChange={(e) => setResetToken(e.target.value)}
-              placeholder="Reset code"
+              placeholder="Enter reset code from your email"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100"
             />
           )}
@@ -324,7 +333,7 @@ export function AccountBar({
           )}
 
           {statusMsg && (
-            <p className="break-all text-xs text-emerald-300">{statusMsg}</p>
+            <p className="text-xs text-emerald-300">{statusMsg}</p>
           )}
           {error && <p className="text-xs text-rose-300">{error}</p>}
 
@@ -338,7 +347,7 @@ export function AccountBar({
               : mode === "register"
               ? "Create Account"
               : mode === "forgot"
-              ? "Get Reset Code"
+              ? "Send Reset Code"
               : mode === "reset"
               ? "Set New Password"
               : "Sign In"}
