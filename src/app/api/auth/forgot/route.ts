@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import nodemailer from "nodemailer";
 import { createPasswordResetToken } from "@/lib/serverStore";
 
 export async function POST(request: Request) {
@@ -15,35 +16,35 @@ export async function POST(request: Request) {
   const result = await createPasswordResetToken(email);
 
   if (result.token) {
-    const resendKey = process.env.RESEND_API_KEY?.trim();
-    const fromEmail =
-      process.env.EMAIL_FROM?.trim() || "EthioVerify <onboarding@resend.dev>";
+    const gmailUser = process.env.GMAIL_USER?.trim();
+    const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "");
 
-    if (!resendKey) {
+    if (!gmailUser || !gmailPass) {
       return NextResponse.json(
         {
           error:
-            "Email service is not configured on the server (set RESEND_API_KEY).",
+            "Email service is not configured (set GMAIL_USER and GMAIL_APP_PASSWORD).",
         },
         { status: 503 }
       );
     }
 
-    const emailRes = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [email],
+    try {
+      const transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: gmailUser,
+          pass: gmailPass,
+        },
+      });
+
+      await transporter.sendMail({
+        from: `EthioVerify <${gmailUser}>`,
+        to: email,
         subject: "EthioVerify Password Reset Code",
         text: `Your EthioVerify password reset code is: ${result.token}\n\nThis code expires in 30 minutes. If you did not request it, ignore this email.`,
-      }),
-    });
-
-    if (!emailRes.ok) {
+      });
+    } catch {
       return NextResponse.json(
         { error: "Could not send reset email. Please try again later." },
         { status: 502 }
@@ -54,6 +55,6 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     message:
-      "If an account exists for that email, a reset code has been sent to your inbox.",
+      "If an account exists for that email, a 6-digit reset code has been sent to your inbox.",
   });
 }
