@@ -11,6 +11,7 @@ export interface PublicUser {
   email: string;
   role: UserRole;
   studentId?: string;
+  plan?: "free" | "pro";
 }
 
 interface StoredUser extends PublicUser {
@@ -71,6 +72,7 @@ async function ensurePgSchema(pool: Pool): Promise<void> {
           email TEXT UNIQUE NOT NULL,
           role TEXT NOT NULL,
           student_id TEXT,
+          plan TEXT NOT NULL DEFAULT 'free',
           salt TEXT NOT NULL,
           password_hash TEXT NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -129,6 +131,7 @@ function toPublicUser(user: {
   email: string;
   role: UserRole;
   studentId?: string | null;
+  plan?: string | null;
 }): PublicUser {
   return {
     id: user.id,
@@ -136,6 +139,7 @@ function toPublicUser(user: {
     email: user.email,
     role: user.role,
     studentId: user.studentId ?? undefined,
+    plan: user.plan === "pro" ? "pro" : "free",
   };
 }
 
@@ -179,8 +183,11 @@ export async function getUserFromToken(
     const pool = getPool();
     if (pool) {
       await ensurePgSchema(pool);
+      await pool.query(
+        `ALTER TABLE ethioverify_users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'free';`
+      );
       const res = await pool.query(
-        `SELECT id, full_name, email, role, student_id
+        `SELECT id, full_name, email, role, student_id, plan
          FROM ethioverify_users WHERE id = $1 LIMIT 1`,
         [decoded.uid]
       );
@@ -192,6 +199,7 @@ export async function getUserFromToken(
         email: row.email,
         role: row.role === "student" ? "student" : "teacher",
         studentId: row.student_id,
+        plan: row.plan,
       });
     }
 
@@ -242,7 +250,9 @@ export async function registerBackendUser(params: {
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [id, fullName, email, role, studentId ?? null, salt, passwordHash]
     );
-    return { user: toPublicUser({ id, fullName, email, role, studentId }) };
+    return {
+      user: toPublicUser({ id, fullName, email, role, studentId, plan: "free" }),
+    };
   }
 
   const db = readDb();
@@ -256,6 +266,7 @@ export async function registerBackendUser(params: {
     email,
     role,
     studentId,
+    plan: "free",
     salt,
     passwordHash,
   };
@@ -273,8 +284,11 @@ export async function verifyBackendUser(params: {
 
   if (pool) {
     await ensurePgSchema(pool);
+    await pool.query(
+      `ALTER TABLE ethioverify_users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'free';`
+    );
     const res = await pool.query(
-      `SELECT id, full_name, email, role, student_id, salt, password_hash
+      `SELECT id, full_name, email, role, student_id, plan, salt, password_hash
        FROM ethioverify_users WHERE email = $1 LIMIT 1`,
       [email]
     );
@@ -300,6 +314,7 @@ export async function verifyBackendUser(params: {
         email: found.email,
         role: found.role === "student" ? "student" : "teacher",
         studentId: found.student_id,
+        plan: found.plan,
       }),
     };
   }
@@ -324,7 +339,6 @@ export async function verifyBackendUser(params: {
 
   return { user: toPublicUser(found) };
 }
-
 export async function listBackendSubmissions(
   user: PublicUser
 ): Promise<StoredSubmission[]> {
@@ -439,6 +453,124 @@ export async function removeBackendSubmission(
     return false;
   }
   db.submissions = db.submissions.filter((s) => s.id !== id);
+  writeDb(db);
+  return true;
+}
+
+const RESET_TOKENS_MEM = new Map<string, { email: string; expiresAt: number }>();
+
+export async function createPasswordResetToken(
+  rawEmail: string
+): Promise<{ token?: string; error?: string }> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!email.includes("@")) {
+    return { error: "Enter a valid email address." };
+  }
+
+  const token = crypto.randomBytes(16).toString("hex");
+  const expiresAt = Date.now() + 1000 * 60 * 30;
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ethioverify_password_resets (
+        token TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        expires_at BIGINT NOT NULL
+      );
+    `);
+    const found = await pool.query(
+      `SELECT 1 FROM ethioverify_users WHERE email = $1 LIMIT 1`,
+      [email]
+    );
+    if (!found.rowCount) {
+      return { error: "No account found with that email." };
+    }
+    await pool.query(
+      `INSERT INTO ethioverify_password_resets (token, email, expires_at)
+       VALUES ($1, $2, $3)`,
+      [token, email, expiresAt]
+    );
+    return { token };
+  }
+
+  const db = readDb();
+  if (!db.users.some((u) => u.email === email)) {
+    return { error: "No account found with that email." };
+  }
+  RESET_TOKENS_MEM.set(token, { email, expiresAt });
+  return { token };
+}
+
+export async function resetPasswordWithToken(params: {
+  token: string;
+  newPassword: string;
+}): Promise<{ ok?: boolean; error?: string }> {
+  const token = params.token.trim();
+  const newPassword = params.newPassword;
+  if (!token || newPassword.length < 6) {
+    return { error: "Provide reset code and a password of 6+ characters." };
+  }
+
+  const salt = crypto.randomBytes(16).toString("hex");
+  const passwordHash = hashPassword(newPassword, salt);
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      `SELECT email, expires_at FROM ethioverify_password_resets WHERE token = $1 LIMIT 1`,
+      [token]
+    );
+    const row = res.rows[0];
+    if (!row || Number(row.expires_at) < Date.now()) {
+      return { error: "Reset code is invalid or expired." };
+    }
+    await pool.query(
+      `UPDATE ethioverify_users SET salt = $1, password_hash = $2 WHERE email = $3`,
+      [salt, passwordHash, row.email]
+    );
+    await pool.query(`DELETE FROM ethioverify_password_resets WHERE token = $1`, [
+      token,
+    ]);
+    return { ok: true };
+  }
+
+  const record = RESET_TOKENS_MEM.get(token);
+  if (!record || record.expiresAt < Date.now()) {
+    return { error: "Reset code is invalid or expired." };
+  }
+  const db = readDb();
+  const target = db.users.find((u) => u.email === record.email);
+  if (!target) return { error: "Account not found." };
+  target.salt = salt;
+  target.passwordHash = passwordHash;
+  writeDb(db);
+  RESET_TOKENS_MEM.delete(token);
+  return { ok: true };
+}
+
+export async function updateUserPlan(params: {
+  userId: string;
+  plan: "free" | "pro";
+}): Promise<boolean> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    await pool.query(
+      `ALTER TABLE ethioverify_users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'free';`
+    );
+    const res = await pool.query(
+      `UPDATE ethioverify_users SET plan = $1 WHERE id = $2`,
+      [params.plan, params.userId]
+    );
+    return Boolean(res.rowCount && res.rowCount > 0);
+  }
+  const db = readDb();
+  const target = db.users.find((u) => u.id === params.userId);
+  if (!target) return false;
+  target.plan = params.plan;
   writeDb(db);
   return true;
 }
