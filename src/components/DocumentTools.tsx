@@ -1,4 +1,5 @@
 "use client";
+import { LiteratureCheck } from "@/components/LiteratureCheck";
 import { ForensicHighlighter } from "@/components/ForensicHighlighter";
 
 import React, { useState } from "react";
@@ -384,6 +385,8 @@ export function DocumentTools({
       )}
     
       <ForensicHighlighter draft={draft} />
+    
+      <LiteratureCheck draft={draft} />
     </div>
   );
 }
