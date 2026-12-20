@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   }
 
   const query = Array.from(new Set(tokens)).slice(0, 12).join(" ");
-  const endpoint = new URL("/works", "https://openalex.org");
+  const endpoint = new URL("/works", "https://api.openalex.org");
   endpoint.searchParams.set("search", query);
   endpoint.searchParams.set("per-page", "5");
 
