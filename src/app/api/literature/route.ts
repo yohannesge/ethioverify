@@ -75,7 +75,7 @@ export async function POST(request: Request) {
         item.created?.["date-parts"]?.[0]?.[0] ??
         null;
       const url = item.DOI
-        ? `https://doi.org{item.DOI}`
+        ? `https://doi.org/${item.DOI}`
         : item.URL || "";
 
       return { title, year, url, overlap };
