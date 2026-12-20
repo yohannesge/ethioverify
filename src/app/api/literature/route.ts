@@ -37,13 +37,15 @@ export async function POST(request: Request) {
   }
 
   const query = Array.from(new Set(tokens)).slice(0, 12).join(" ");
-  const url = `https://openalex.org{encodeURIComponent(
-    query
-  )}&per-page=5`;
+  const endpoint = new URL("/works", "https://openalex.org");
+  endpoint.searchParams.set("search", query);
+  endpoint.searchParams.set("per-page", "5");
 
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": "EthioVerify/1.0 (https://onrender.com)" },
+    const res = await fetch(endpoint.toString(), {
+      headers: {
+        "User-Agent": "EthioVerify/1.0 (https://onrender.com)",
+      },
     });
     if (!res.ok) {
       return NextResponse.json(
@@ -65,7 +67,12 @@ export async function POST(request: Request) {
       }
       const overlap =
         sourceWords.size > 0
-          ? Math.min(100, Math.round((shared / Math.min(draftSet.size, sourceWords.size)) * 100))
+          ? Math.min(
+              100,
+              Math.round(
+                (shared / Math.min(draftSet.size, sourceWords.size)) * 100
+              )
+            )
           : 0;
       return {
         title,
@@ -77,10 +84,7 @@ export async function POST(request: Request) {
 
     sources.sort((a, b) => b.overlap - a.overlap);
 
-    return NextResponse.json({
-      query,
-      sources,
-    });
+    return NextResponse.json({ query, sources });
   } catch {
     return NextResponse.json(
       { error: "Could not reach OpenAlex literature database." },
