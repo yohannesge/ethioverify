@@ -1,4 +1,5 @@
 "use client";
+import { ForensicHighlighter } from "@/components/ForensicHighlighter";
 
 import React, { useState } from "react";
 
@@ -381,6 +382,8 @@ export function DocumentTools({
           )}
         </div>
       )}
+    
+      <ForensicHighlighter draft={draft} />
     </div>
   );
 }
