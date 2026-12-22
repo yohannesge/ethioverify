@@ -50,14 +50,11 @@ function tokenize(text: string): string[] {
 
 function scoreSample(text: string): number {
   const words = tokenize(text);
-  const p = computePerplexityProxy(words);
   const s = computeStylometryScore(text, words);
   const lower = text.toLowerCase();
-  const hasMarker =
-    /(furthermore|moreover|in conclusion|it is important to note|plays a crucial role|በተጨማሪም|በመጨረሻም|ለማጠቃለል|dabalees|xumura irratti)/.test(
-      lower
-    );
-  return Math.min(98, Math.round(p * 0.55 + s * 0.45 + (hasMarker ? 18 : 0)));
+  const markers = (lower.match(/(furthermore|moreover|in conclusion|it is important to note|plays a crucial role|comprehensive|testament to|በተጨማሪም|በመጨረሻም|ለማጠቃለል|አስፈላጊ ነው|dabalees|xumura irratti|barbaachisaa dha)/g) || []).length;
+  const personal = /(tinaant|kaleessa|yesterday|last night|my |i |ትናንት|ዛሬ|በስልኬ|kootiin|keenyaaf)/i.test(lower) ? 28 : 0;
+  return Math.max(5, Math.min(98, Math.round(s * 0.65 + markers * 18 - personal)));
 }
 
 export async function POST(request: Request) {
