@@ -1,4 +1,5 @@
 "use client";
+import { EnsembleLab } from "@/components/EnsembleLab";
 import { LiteratureCheck } from "@/components/LiteratureCheck";
 import { ForensicHighlighter } from "@/components/ForensicHighlighter";
 
@@ -387,6 +388,8 @@ export function DocumentTools({
       <ForensicHighlighter draft={draft} />
     
       <LiteratureCheck draft={draft} />
+    
+      <EnsembleLab draft={draft} />
     </div>
   );
 }
