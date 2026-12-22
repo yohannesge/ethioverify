@@ -1,4 +1,5 @@
 "use client";
+import { EnterpriseSuite } from "@/components/EnterpriseSuite";
 import { BenchmarkLab } from "@/components/BenchmarkLab";
 import { EnsembleLab } from "@/components/EnsembleLab";
 import { LiteratureCheck } from "@/components/LiteratureCheck";
@@ -393,6 +394,8 @@ export function DocumentTools({
       <EnsembleLab draft={draft} />
     
       <BenchmarkLab />
+    
+      <EnterpriseSuite draft={draft} />
     </div>
   );
 }
