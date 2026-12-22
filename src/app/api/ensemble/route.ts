@@ -39,7 +39,7 @@ function cosineSimilarity(
   return Math.round((dot / (Math.sqrt(normA) * Math.sqrt(normB))) * 100);
 }
 
-function computePerplexityProxy(words: string[]): number {
+export function computePerplexityProxy(words: string[]): number {
   if (words.length < 6) return 50;
   const freq = new Map<string, number>();
   for (const w of words) freq.set(w, (freq.get(w) ?? 0) + 1);
@@ -50,11 +50,10 @@ function computePerplexityProxy(words: string[]): number {
   }
   const maxEntropy = Math.log2(words.length);
   const normalized = maxEntropy > 0 ? entropy / maxEntropy : 0.5;
-  const predictabilityScore = Math.round(normalized * 100);
-  return Math.max(5, Math.min(98, predictabilityScore));
+  return Math.max(5, Math.min(98, Math.round(normalized * 100)));
 }
 
-function computeStylometryScore(text: string, words: string[]): number {
+export function computeStylometryScore(text: string, words: string[]): number {
   const sentences = text
     .split(/(?<=[.!?።])\s+|\n+/)
     .map((s) => s.trim())
@@ -81,6 +80,78 @@ function computeStylometryScore(text: string, words: string[]): number {
   return Math.max(5, Math.min(98, score));
 }
 
+async function queryExternalClassifier(text: string): Promise<{
+  score: number | null;
+  provider: string;
+}> {
+  const customUrl = process.env.PYTHON_CLASSIFIER_URL?.trim();
+  if (customUrl) {
+    try {
+      const res = await fetch(customUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(process.env.PYTHON_CLASSIFIER_KEY?.trim()
+            ? { Authorization: `Bearer ${process.env.PYTHON_CLASSIFIER_KEY.trim()}` }
+            : {}),
+        },
+        body: JSON.stringify({ text: text.slice(0, 4000) }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { aiScore?: number; score?: number };
+        const val = data.aiScore ?? data.score;
+        if (typeof val === "number" && Number.isFinite(val)) {
+          return {
+            score: Math.max(0, Math.min(100, Math.round(val))),
+            provider: "Python FastAPI Classifier",
+          };
+        }
+      }
+    } catch {
+      // Fallback to HuggingFace or local engines
+    }
+  }
+
+  const hfToken = process.env.HF_API_TOKEN?.trim();
+  const hfModel =
+    process.env.HF_MODEL_ID?.trim() || "roberta-base-openai-detector";
+  if (hfToken) {
+    try {
+      const hfEndpoint = new URL(
+        `/models/${encodeURIComponent(hfModel)}`,
+        "https://huggingface.co"
+      );
+      const res = await fetch(hfEndpoint.toString(), {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${hfToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ inputs: text.slice(0, 2000) }),
+      });
+      if (res.ok) {
+        const raw = (await res.json()) as Array<
+          Array<{ label?: string; score?: number }>
+        >;
+        const items = Array.isArray(raw?.[0]) ? raw[0] : [];
+        const fakeItem = items.find((i) =>
+          /fake|ai|generated|label_1/i.test(i.label ?? "")
+        );
+        if (fakeItem && typeof fakeItem.score === "number") {
+          return {
+            score: Math.round(fakeItem.score * 100),
+            provider: `HuggingFace (${hfModel})`,
+          };
+        }
+      }
+    } catch {
+      // Fallback to local engines
+    }
+  }
+
+  return { score: null, provider: "Built-in Statistical Engines" };
+}
+
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { text?: string };
   const text = (body.text ?? "").trim();
@@ -95,6 +166,7 @@ export async function POST(request: Request) {
 
   const perplexityScore = computePerplexityProxy(words);
   const stylometryScore = computeStylometryScore(text, words);
+  const external = await queryExternalClassifier(text);
 
   const cookieStore = await cookies();
   const user = await getUserFromToken(
@@ -116,9 +188,14 @@ export async function POST(request: Request) {
     }
   }
 
-  const ensembleAiScore = Math.round(
-    perplexityScore * 0.55 + stylometryScore * 0.45
-  );
+  const ensembleAiScore =
+    external.score !== null
+      ? Math.round(
+          external.score * 0.5 +
+            perplexityScore * 0.3 +
+            stylometryScore * 0.2
+        )
+      : Math.round(perplexityScore * 0.55 + stylometryScore * 0.45);
 
   const verdict =
     ensembleAiScore >= 68
@@ -135,9 +212,11 @@ export async function POST(request: Request) {
       stylometryEngine: stylometryScore,
       paraphraseCosine: paraphraseMax,
       paraphraseSource,
+      neuralClassifierScore: external.score,
+      neuralProvider: external.provider,
     },
     wordCount: words.length,
     disclaimer:
-      "Multi-engine statistical indicator across entropy, stylometry, and character-trigram vector similarity.",
+      "Multi-engine statistical indicator across entropy, stylometry, neural classifier, and character-trigram vector similarity.",
   });
 }
