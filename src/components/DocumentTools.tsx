@@ -1,4 +1,5 @@
 "use client";
+import { BatchScannerLab } from "@/components/BatchScannerLab";
 import { CertificateVerifier } from "@/components/CertificateVerifier";
 import { UnifiedAuditDashboard } from "@/components/UnifiedAuditDashboard";
 import { EnterpriseSuite } from "@/components/EnterpriseSuite";
@@ -402,6 +403,8 @@ export function DocumentTools({
       <UnifiedAuditDashboard draft={draft} />
     
       <CertificateVerifier draft={draft} />
+    
+      <BatchScannerLab />
     </div>
   );
 }
