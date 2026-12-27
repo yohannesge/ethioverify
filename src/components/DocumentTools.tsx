@@ -1,4 +1,5 @@
 "use client";
+import { UnifiedAuditDashboard } from "@/components/UnifiedAuditDashboard";
 import { EnterpriseSuite } from "@/components/EnterpriseSuite";
 import { BenchmarkLab } from "@/components/BenchmarkLab";
 import { EnsembleLab } from "@/components/EnsembleLab";
@@ -396,6 +397,8 @@ export function DocumentTools({
       <BenchmarkLab />
     
       <EnterpriseSuite draft={draft} />
+    
+      <UnifiedAuditDashboard draft={draft} />
     </div>
   );
 }
