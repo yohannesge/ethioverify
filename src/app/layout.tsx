@@ -16,6 +16,9 @@ export const metadata: Metadata = {
   title: "EthioVerify Integrity Suite",
   description:
     "Academic and enterprise writing integrity tool with drafting telemetry, sentence pattern checks, similarity comparison, and oral-defense prompts.",
+  other: {
+    "sideprojectors-verification": "967beb12cb04deb957c29d7c09c8f5c5",
+  },
 };
 
 export default function RootLayout({
