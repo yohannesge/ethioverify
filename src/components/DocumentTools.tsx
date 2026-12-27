@@ -1,4 +1,5 @@
 "use client";
+import { CertificateVerifier } from "@/components/CertificateVerifier";
 import { UnifiedAuditDashboard } from "@/components/UnifiedAuditDashboard";
 import { EnterpriseSuite } from "@/components/EnterpriseSuite";
 import { BenchmarkLab } from "@/components/BenchmarkLab";
@@ -399,6 +400,8 @@ export function DocumentTools({
       <EnterpriseSuite draft={draft} />
     
       <UnifiedAuditDashboard draft={draft} />
+    
+      <CertificateVerifier draft={draft} />
     </div>
   );
 }

@@ -91,6 +91,7 @@ export function UnifiedAuditDashboard({ draft }: { draft: string }) {
       const originalityScore = Math.max(0, 100 - Math.max(plagiarismScore, Math.round(aiScore * 0.6)));
       const hex = Math.random().toString(16).slice(2, 8).toUpperCase();
 
+      void fetch("/api/audit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({auditId:`EV-${new Date().getFullYear()}-${hex}`,text:draft,aiScore,plagiarismScore,originalityScore})});
       setAudit({
         auditId: `EV-${new Date().getFullYear()}-${hex}`,
         timestamp: new Date().toLocaleString(),
