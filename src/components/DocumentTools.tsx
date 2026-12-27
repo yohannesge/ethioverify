@@ -1,4 +1,5 @@
 "use client";
+import { AnalyticsAndExtension } from "@/components/AnalyticsAndExtension";
 import { HumanizerAndDocs } from "@/components/HumanizerAndDocs";
 import { BatchScannerLab } from "@/components/BatchScannerLab";
 import { CertificateVerifier } from "@/components/CertificateVerifier";
@@ -408,6 +409,8 @@ export function DocumentTools({
       <BatchScannerLab />
     
       <HumanizerAndDocs draft={draft} />
+    
+      <AnalyticsAndExtension />
     </div>
   );
 }
