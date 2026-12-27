@@ -1,4 +1,5 @@
 "use client";
+import { HumanizerAndDocs } from "@/components/HumanizerAndDocs";
 import { BatchScannerLab } from "@/components/BatchScannerLab";
 import { CertificateVerifier } from "@/components/CertificateVerifier";
 import { UnifiedAuditDashboard } from "@/components/UnifiedAuditDashboard";
@@ -405,6 +406,8 @@ export function DocumentTools({
       <CertificateVerifier draft={draft} />
     
       <BatchScannerLab />
+    
+      <HumanizerAndDocs draft={draft} />
     </div>
   );
 }
